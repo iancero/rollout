@@ -4,7 +4,7 @@
 \alias{add_random_effect}
 \title{Add a random effect column for simulation}
 \usage{
-add_random_effect(design_df, ..., .nesting = NULL)
+add_random_effect(design_df, ..., .nesting = NULL, .per_replicate = TRUE)
 }
 \arguments{
 \item{design_df}{A data frame containing the rollout design and any parameters.}
@@ -12,6 +12,8 @@ add_random_effect(design_df, ..., .nesting = NULL)
 \item{...}{A single named expression specifying the random effect to add (e.g., \code{u = rnorm(1, 0, 1)}).}
 
 \item{.nesting}{Optional character vector specifying grouping columns for nested random effects (default \code{NULL}).}
+
+\item{.per_replicate}{Logical; if \code{TRUE} (the default) and \code{design_df} contains a \code{sample_id} column (such as created by \code{\link[=initialize_replicates]{initialize_replicates()}}), \code{"sample_id"} is automatically included in the grouping so each replicate receives independent draws. Set to \code{FALSE} to share draws across replicates within \code{.nesting} groups.}
 }
 \value{
 A \code{tibble} with the added random effect column.
@@ -19,7 +21,16 @@ A \code{tibble} with the added random effect column.
 \description{
 Adds a random effect column (prefixed with \code{"."}) to the design data frame, with optional grouping for nested random effects.
 }
+\details{
+When \code{design_df} includes a \code{sample_id} column and \code{.per_replicate = TRUE}, draws are nested within \code{sample_id} and \code{.nesting} even if \code{"sample_id"} is not listed in \code{.nesting}. When \code{.nesting = NULL} and \code{sample_id} is present, draws are still nested within \code{sample_id} (alongside any existing grouping on \code{design_df}).
+
+When \code{sample_id} is reused across parameter-grid values added by \code{\link[=add_parameter]{add_parameter()}}, nesting by \code{sample_id} and \code{.nesting} yields common random numbers across parameter scenarios, so replicate \code{k} receives identical random-effect draws under each scenario. Include any parameter column in \code{.nesting} if draws should differ across parameter combinations.
+}
 \examples{
 df <- tibble::tibble(site = rep(1:2, each = 3))
 add_random_effect(df, u = rnorm(1, 0, 1), .nesting = "site")
+
+# With replicates, draws vary per site per replicate automatically
+rep_df <- initialize_replicates(df, n = 5)
+add_random_effect(rep_df, u = rnorm(1, 0, 1), .nesting = "site")
 }
