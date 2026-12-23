@@ -32,17 +32,31 @@ add_fixed_effect <- function(design_df, ...) {
 #' @param design_df A data frame containing the rollout design and any parameters.
 #' @param ... A single named expression specifying the random effect to add (e.g., `u = rnorm(1, 0, 1)`).
 #' @param .nesting Optional character vector specifying grouping columns for nested random effects (default `NULL`).
+#' @param .per_replicate Logical; if `TRUE` (the default) and `design_df` contains a `sample_id` column (such as created by [initialize_replicates()]), `"sample_id"` is automatically included in the grouping so each replicate receives independent draws. Set to `FALSE` to share draws across replicates within `.nesting` groups.
+#'
+#' @details
+#' When `design_df` includes a `sample_id` column and `.per_replicate = TRUE`, draws are nested within `sample_id` and `.nesting` even if `"sample_id"` is not listed in `.nesting`. When `.nesting = NULL` and `sample_id` is present, draws are still nested within `sample_id` (alongside any existing grouping on `design_df`).
+#'
+#' When `sample_id` is reused across parameter-grid values added by [add_parameter()], nesting by `sample_id` and `.nesting` yields common random numbers across parameter scenarios, so replicate `k` receives identical random-effect draws under each scenario. Include any parameter column in `.nesting` if draws should differ across parameter combinations.
 #'
 #' @return A `tibble` with the added random effect column.
 #' @examples
 #' df <- tibble::tibble(site = rep(1:2, each = 3))
 #' add_random_effect(df, u = rnorm(1, 0, 1), .nesting = "site")
+#'
+#' # With replicates, draws vary per site per replicate automatically
+#' rep_df <- initialize_replicates(df, n = 5)
+#' add_random_effect(rep_df, u = rnorm(1, 0, 1), .nesting = "site")
 #' @export
-add_random_effect <- function(design_df, ..., .nesting = NULL) {
+add_random_effect <- function(design_df, ..., .nesting = NULL, .per_replicate = TRUE) {
   dots <- rlang::enquos(...)
 
   if (length(dots) != 1) {
     stop("Please provide exactly one named argument for the random effect to add.")
+  }
+
+  if (!is.logical(.per_replicate) || length(.per_replicate) != 1L || is.na(.per_replicate)) {
+    stop("`.per_replicate` must be `TRUE` or `FALSE`.")
   }
 
   var_name <- paste0(".", names(dots)[1])
@@ -51,10 +65,15 @@ add_random_effect <- function(design_df, ..., .nesting = NULL) {
   # Save original grouping
   original_groups <- dplyr::group_vars(design_df)
 
+  nesting_vars <- if (is.null(.nesting)) original_groups else .nesting
+  if (.per_replicate && "sample_id" %in% names(design_df)) {
+    nesting_vars <- unique(c("sample_id", nesting_vars))
+  }
+
   # Apply nesting groups temporarily (if any)
-  if (!is.null(.nesting)) {
+  if (length(nesting_vars) > 0) {
     design_df <- design_df |>
-      dplyr::group_by(dplyr::across(tidyr::all_of(.nesting)))
+      dplyr::group_by(dplyr::across(tidyr::all_of(nesting_vars)))
   }
 
   # Add random effect and restore original grouping
